@@ -1,0 +1,877 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BronChecker</title>
+<script>
+  // Thema vóór het eerste tekenen zetten, zodat er geen flits is
+  (function () {
+    var t = null;
+    try { t = localStorage.getItem('bronchecker.theme'); } catch (e) {}
+    if (t !== 'light' && t !== 'dark') t = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+    document.documentElement.dataset.theme = t;
+    var l = null;
+    try { l = localStorage.getItem('bronchecker.lang'); } catch (e) {}
+    if (l !== 'nl' && l !== 'en') l = 'en';
+    document.documentElement.lang = l;
+  })();
+</script>
+<style>
+  :root {
+    color-scheme: light;
+    --bg: #eef1f6;
+    --panel: #ffffff;
+    --panel-2: #f6f8fb;
+    --ink: #141a26;
+    --muted: #5d6779;
+    --line: #dde2ec;
+    --accent: #4a3cf5;
+    --accent-ink: #ffffff;
+    --accent-edge: #2d22b8;
+    --ok: #12905f;     --ok-bg: #dff5ea;
+    --mid: #b26a00;    --mid-bg: #ffecc7;
+    --bad: #d0343b;    --bad-bg: #fde3e3;
+    --danger-ink: #ffffff; --danger-edge: #9c1f25;
+    --mark: #fff0a8;
+    --shadow: 0 1px 0 rgba(20,26,38,.04), 0 12px 32px -18px rgba(20,26,38,.25);
+    --display: "Segoe UI Variable Display", "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
+    --body: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
+    --mono: "Cascadia Mono", ui-monospace, "SF Mono", Consolas, monospace;
+    --spring: cubic-bezier(.34, 1.56, .64, 1);
+  }
+  :root[data-theme="dark"] {
+    color-scheme: dark;
+    --bg: #0d1017; --panel: #161b26; --panel-2: #1c2230; --ink: #e9edf5; --muted: #98a2b5; --line: #272f40;
+    --accent: #8b82ff; --accent-ink: #0d0b3a; --accent-edge: #5a50d6;
+    --ok: #4fd69c; --ok-bg: #11301f; --mid: #f4be5a; --mid-bg: #36290e; --bad: #ff8087; --bad-bg: #3b1a1d;
+    --danger-ink: #3b0a0d; --danger-edge: #b3454b;
+    --mark: #5b4c10; --shadow: 0 12px 32px -18px rgba(0,0,0,.7);
+  }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  html { -webkit-text-size-adjust: 100%; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.55 var(--body); transition: background .25s, color .25s; }
+  main { max-width: 920px; margin: 0 auto; padding: 36px 20px 64px; }
+
+  /* Kop */
+  header { margin-bottom: 28px; }
+  .top { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+  .brand { display: flex; align-items: center; gap: 12px; }
+  .logo { width: 40px; height: 40px; border-radius: 12px; background: var(--accent); display: grid; place-items: center; box-shadow: 0 3px 0 var(--accent-edge); }
+  .logo svg { width: 22px; height: 22px; stroke: var(--accent-ink); }
+  h1 { font: 800 clamp(28px, 5vw, 40px)/1.05 var(--display); letter-spacing: -0.03em; margin: 0; }
+  .lede { color: var(--muted); font-size: 17px; max-width: 56ch; margin: 14px 0 0; }
+  .engine { display: inline-flex; align-items: center; gap: 8px; margin-top: 16px; padding: 5px 12px 5px 10px; border-radius: 999px;
+    background: var(--panel); border: 1px solid var(--line); font-size: 13px; color: var(--muted); }
+  .engine i { width: 8px; height: 8px; border-radius: 50%; background: var(--ok); display: block; }
+  .notice { margin: 14px 0 0; padding: 10px 14px; border-radius: 12px; background: var(--mid-bg); color: var(--mid); font-size: 14px; }
+
+  /* Taal-knop */
+  .tools { display: flex; align-items: center; gap: 10px; flex: none; }
+  .lang-toggle { display: inline-flex; align-items: center; height: 48px; padding: 4px; border-radius: 16px; border: 1.5px solid var(--line); background: var(--panel);
+    box-shadow: 0 3px 0 var(--line); cursor: pointer; font: 800 13px var(--display); color: var(--muted); transition: transform .12s, box-shadow .12s, border-color .2s; }
+  .lang-toggle:hover { border-color: color-mix(in srgb, var(--accent) 50%, var(--line)); }
+  .lang-toggle:active { transform: translateY(3px); box-shadow: 0 0 0 var(--line); }
+  .lang-toggle span { display: grid; place-items: center; width: 40px; height: 100%; border-radius: 11px; transition: background .2s, color .2s; }
+  :root[lang="nl"] .lang-toggle .l-nl, :root[lang="en"] .lang-toggle .l-en { background: var(--accent); color: #fff; }
+  /* Thema-knop */
+  .theme-toggle { position: relative; width: 48px; height: 48px; flex: none; border-radius: 16px; border: 1.5px solid var(--line); background: var(--panel);
+    color: var(--ink); cursor: pointer; box-shadow: 0 3px 0 var(--line); overflow: hidden; transition: transform .12s, box-shadow .12s, border-color .2s; }
+  .theme-toggle:hover { border-color: color-mix(in srgb, var(--accent) 50%, var(--line)); }
+  .theme-toggle:active { transform: translateY(3px); box-shadow: 0 0 0 var(--line); }
+  :root[data-theme="dark"] .theme-toggle .ico.sun { filter: brightness(0) invert(1); }
+  .theme-toggle .ico { position: absolute; inset: 0; margin: auto; width: 28px; height: 28px; object-fit: contain; user-select: none; transition: transform .5s var(--spring), opacity .25s; }
+  .theme-toggle .sun { opacity: 0; transform: rotate(-90deg) scale(.4); }
+  .theme-toggle .moon { opacity: 1; transform: rotate(0) scale(1); }
+  :root[data-theme="dark"] .theme-toggle .sun { opacity: 1; transform: rotate(0) scale(1); }
+  :root[data-theme="dark"] .theme-toggle .moon { opacity: 0; transform: rotate(90deg) scale(.4); }
+
+  /* Eenheid: bron + uitkomst onder elkaar */
+  .unit + .unit { margin-top: 44px; padding-top: 44px; border-top: 2px solid var(--line); }
+  .source { position: relative; background: var(--panel); border: 1px solid var(--line); border-radius: 20px; padding: 22px; box-shadow: var(--shadow); }
+  .source-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 2px; }
+  .head-left { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; min-width: 0; }
+  .dirty { padding: 3px 11px; border-radius: 999px; background: var(--mid-bg); color: var(--mid); font: 700 12.5px var(--display); }
+  .info { padding: 14px 16px; border-radius: 14px; background: color-mix(in srgb, var(--accent) 10%, var(--panel)); color: var(--ink);
+    border: 1px solid color-mix(in srgb, var(--accent) 30%, var(--line)); }
+  .info.dismissible { display: flex; align-items: flex-start; gap: 12px; }
+  .info.dismissible .msg { flex: 1; }
+  .info .x { flex: none; width: 28px; height: 28px; margin: -4px -6px -4px 0; border: 0; border-radius: 8px; background: transparent; color: var(--muted);
+    font-size: 20px; line-height: 1; cursor: pointer; transition: background .15s, color .15s; }
+  .info .x:hover { background: color-mix(in srgb, var(--accent) 18%, transparent); color: var(--ink); }
+  .toast { position: fixed; right: 20px; bottom: 20px; z-index: 50; display: flex; align-items: center; gap: 14px; padding: 12px 14px 12px 16px;
+    border-radius: 14px; background: var(--ink); color: var(--panel); font-size: 14px; box-shadow: 0 10px 30px rgba(0,0,0,.25);
+    animation: toast-in .25s var(--spring); overflow: hidden; }
+  .toast { cursor: pointer; transition: filter .15s; }
+  .toast:hover { filter: brightness(1.15); }
+  .toast button { border: 0; background: transparent; color: inherit; font: 700 14px var(--display); cursor: pointer; text-decoration: underline; padding: 4px 6px; border-radius: 6px; }
+  .toast::after { content: ''; position: absolute; left: 0; bottom: 0; height: 3px; width: 100%; background: var(--accent); transform-origin: left; animation: toast-timer 5s linear forwards; }
+  @keyframes toast-in { from { transform: translateY(20px); opacity: 0; } }
+  @keyframes toast-timer { to { transform: scaleX(0); } }
+  @media (prefers-reduced-motion: reduce) { .toast, .toast::after { animation: none; } }
+  .source-title { font: 800 17px var(--display); letter-spacing: -0.01em; }
+  label { display: block; font-weight: 600; font-size: 13px; margin: 16px 0 6px; }
+  label small { font-weight: 400; color: var(--muted); }
+  input, textarea { width: 100%; padding: 12px 14px; border: 1.5px solid var(--line); border-radius: 12px; background: var(--panel-2);
+    color: var(--ink); font: inherit; transition: border-color .15s, background .15s; }
+  input.url { font-family: var(--mono); font-size: 14px; }
+  textarea { min-height: 110px; resize: vertical; }
+  textarea.src { min-height: 76px; }
+  input::placeholder, textarea::placeholder { color: var(--muted); opacity: .75; }
+  input:hover, textarea:hover { border-color: color-mix(in srgb, var(--accent) 35%, var(--line)); }
+  input:focus, textarea:focus { outline: none; border-color: var(--accent); background: var(--panel);
+    box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 18%, transparent); }
+
+  /* Knoppen */
+  .btn { --edge: var(--line); display: inline-flex; align-items: center; justify-content: center; gap: 10px; height: 52px; padding: 0 24px;
+    font: 700 15px var(--display); border-radius: 15px; border: 1.5px solid var(--line); background: var(--panel); color: var(--ink); cursor: pointer;
+    box-shadow: 0 3px 0 var(--edge); transform: translateY(0); transition: transform .08s, box-shadow .08s, background .15s, border-color .15s, filter .15s; white-space: nowrap; }
+  .btn:hover { border-color: color-mix(in srgb, var(--accent) 45%, var(--line)); }
+  .btn:active { transform: translateY(3px); box-shadow: 0 0 0 var(--edge); }
+  .btn:focus-visible, .icon-btn:focus-visible, .theme-toggle:focus-visible, summary:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
+  .btn svg { width: 19px; height: 19px; flex: none; }
+  .btn.primary { --edge: var(--accent-edge); background: var(--accent); border-color: var(--accent); color: var(--accent-ink); font-size: 16px; }
+  .btn.primary:hover { border-color: var(--accent); filter: brightness(1.07); }
+  .btn.add { --edge: color-mix(in srgb, var(--accent) 38%, var(--line)); background: color-mix(in srgb, var(--accent) 11%, var(--panel));
+    border-color: color-mix(in srgb, var(--accent) 45%, var(--line)); color: var(--accent); }
+  .btn.add:hover { background: color-mix(in srgb, var(--accent) 18%, var(--panel)); border-color: var(--accent); }
+  .btn.cancel { --edge: color-mix(in srgb, var(--bad) 40%, var(--line)); color: var(--bad); background: var(--panel); }
+  .btn.cancel:hover { background: var(--bad); border-color: var(--bad); color: var(--danger-ink); }
+  .btn.add svg { transition: transform .35s var(--spring); }
+  .btn.add:hover svg { transform: rotate(90deg) scale(1.15); }
+  .btn.quiet { --edge: transparent; background: transparent; border-color: transparent; color: var(--muted); box-shadow: none; padding: 0 16px; }
+  .btn.quiet:hover { color: var(--bad); background: var(--bad-bg); border-color: transparent; }
+  .btn.quiet:active { transform: translateY(1px); }
+  .btn.danger { --edge: var(--danger-edge); background: var(--bad); border-color: var(--bad); color: var(--danger-ink); }
+  .btn.danger:hover { border-color: var(--bad); filter: brightness(1.06); }
+  .btn:disabled { opacity: .6; cursor: progress; transform: translateY(3px); box-shadow: 0 0 0 var(--edge); }
+
+  /* Verwijder-kruisje */
+  .icon-btn { width: 44px; height: 44px; border-radius: 14px; border: 1.5px solid var(--line); background: var(--panel-2); color: var(--muted); cursor: pointer;
+    display: grid; place-items: center; transition: background .2s, color .2s, border-color .2s, transform .25s var(--spring), box-shadow .2s; }
+  .icon-btn svg { width: 24px; height: 24px; transition: transform .4s var(--spring); }
+  .icon-btn:hover { background: var(--bad); border-color: var(--bad); color: var(--danger-ink); transform: scale(1.1);
+    box-shadow: 0 8px 18px -8px color-mix(in srgb, var(--bad) 70%, transparent); }
+  .icon-btn:hover svg { transform: rotate(180deg) scale(1.05); }
+  .icon-btn:active { transform: scale(.88); }
+
+  /* Actiebalk onderaan */
+  .actions { position: sticky; bottom: 14px; z-index: 5; display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-top: 40px; padding: 12px;
+    background: color-mix(in srgb, var(--panel) 90%, transparent); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+    border: 1px solid var(--line); border-radius: 22px; box-shadow: var(--shadow); }
+  .actions .spacer { flex: 1; }
+  #status:empty { display: none; }
+  #status { margin-top: 14px; }
+
+  /* Laden */
+  .loading { background: var(--panel); border: 1px solid var(--line); border-radius: 22px; padding: 22px 22px 24px; margin-top: 14px; box-shadow: var(--shadow); overflow: hidden; }
+  .loading-head { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; margin-bottom: 16px; }
+  .loading-head p { margin: 0; font: 700 16px var(--display); }
+  .loading-head small { display: block; margin-top: 2px; font: 400 13px var(--body); color: var(--muted); }
+  .timer { font: 800 22px/1 var(--display); font-variant-numeric: tabular-nums; color: var(--accent); white-space: nowrap; }
+  .bar { position: relative; height: 12px; border-radius: 999px; background: var(--panel-2); border: 1px solid var(--line); overflow: hidden; }
+  .bar::before { content: ""; position: absolute; inset: 0; width: 42%; border-radius: inherit;
+    background: linear-gradient(90deg, transparent, var(--accent) 35%, #2fd6a3 70%, transparent);
+    box-shadow: 0 0 18px 2px color-mix(in srgb, var(--accent) 55%, transparent); animation: sweep 1.5s cubic-bezier(.6, 0, .4, 1) infinite; }
+  .bar::after { content: ""; position: absolute; inset: 0; border-radius: inherit;
+    background: repeating-linear-gradient(115deg, transparent 0 9px, rgba(255,255,255,.16) 9px 18px); background-size: 25px 100%; animation: stripes .9s linear infinite; mix-blend-mode: overlay; }
+  .skel { display: grid; gap: 12px; margin-top: 22px; }
+  .skel i { display: block; height: 14px; border-radius: 8px; background-color: var(--panel-2);
+    background-image: linear-gradient(100deg, transparent 20%, color-mix(in srgb, var(--accent) 16%, transparent) 50%, transparent 80%);
+    background-size: 220% 100%; background-repeat: no-repeat; animation: shimmer 1.7s ease-in-out infinite; }
+  .skel i:nth-child(1) { width: 46%; height: 20px; } .skel i:nth-child(2) { width: 100%; height: 56px; border-radius: 14px; animation-delay: .15s; }
+  .skel i:nth-child(3) { width: 82%; animation-delay: .3s; } .skel i:nth-child(4) { width: 64%; animation-delay: .45s; }
+  @keyframes sweep { 0% { transform: translateX(-105%); } 100% { transform: translateX(240%); } }
+  @keyframes stripes { to { background-position-x: 25px; } }
+  @keyframes shimmer { 0% { background-position: 130% 0; } 100% { background-position: -130% 0; } }
+  @media (prefers-reduced-motion: reduce) {
+    .bar::before { animation: none; width: 100%; transform: none; opacity: .45; box-shadow: none; }
+    .bar::after, .skel i { animation: none; }
+    .btn, .icon-btn, .icon-btn svg, .theme-toggle .ico, .btn.add svg { transition: none; }
+    .icon-btn:hover, .icon-btn:hover svg, .btn.add:hover svg { transform: none; }
+  }
+
+  /* Uitkomst */
+  .report { background: var(--panel); border: 1px solid var(--line); border-radius: 22px; margin-top: 14px; box-shadow: var(--shadow); overflow: hidden; }
+  .report-top { padding: 24px 24px 20px; }
+  .report h2 { font: 800 22px/1.2 var(--display); letter-spacing: -0.02em; margin: 0; }
+  .report .link { font: 13px var(--mono); color: var(--muted); word-break: break-all; margin-top: 6px; }
+  .state { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 14px; font-size: 14px; color: var(--muted); }
+
+  .pill { display: inline-flex; align-items: center; gap: 6px; padding: 3px 11px; border-radius: 999px; font: 700 12.5px var(--display); white-space: nowrap; }
+  .pill::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+  .t-ok { background: var(--ok-bg); color: var(--ok); }
+  .t-mid { background: var(--mid-bg); color: var(--mid); }
+  .t-bad { background: var(--bad-bg); color: var(--bad); }
+  .t-off { background: var(--panel-2); color: var(--muted); }
+
+  .verdict { display: grid; grid-template-columns: auto 1fr; gap: 22px; align-items: center; margin-top: 22px; padding: 18px 20px; background: var(--panel-2); border-radius: 16px; }
+  .verdict.solo { grid-template-columns: 1fr; }
+  .score { font: 800 46px/1 var(--display); letter-spacing: -0.04em; }
+  .score span { font-size: 22px; letter-spacing: 0; color: var(--muted); }
+  .verdict-main strong { display: block; font: 700 17px var(--display); margin-bottom: 10px; }
+  .verdict.solo .verdict-main strong { margin-bottom: 0; }
+  .gauge { display: flex; gap: 3px; height: 14px; }
+  .gauge i { display: block; border-radius: 5px; min-width: 6px; }
+  .gauge .g-ok { background: var(--ok); } .gauge .g-mid { background: var(--mid); } .gauge .g-bad { background: var(--bad); }
+  .legend { display: flex; flex-wrap: wrap; gap: 6px 16px; margin-top: 10px; font-size: 13px; color: var(--muted); }
+  .legend b { color: var(--ink); }
+  .note { margin-top: 12px; font-size: 14px; color: var(--muted); }
+  .warn { margin-top: 12px; padding: 10px 14px; border-radius: 12px; background: var(--mid-bg); color: var(--mid); font-size: 14px; }
+
+  .claims { border-top: 1px solid var(--line); }
+  .claim { --c: var(--muted); display: grid; grid-template-columns: 6px 1fr auto; gap: 18px; padding: 18px 24px 18px 0; border-bottom: 1px solid var(--line); }
+  .claim:last-child { border-bottom: 0; }
+  .claim.s-ok { --c: var(--ok); } .claim.s-mid { --c: var(--mid); } .claim.s-bad { --c: var(--bad); }
+  .claim::before { content: ""; background: var(--c); border-radius: 0 6px 6px 0; }
+  .claim-text { font-size: 16px; line-height: 1.5; margin: 8px 0 0; max-width: 62ch; }
+  .claim-meta { display: flex; align-items: center; gap: 10px; }
+  .claim-note { margin: 6px 0 0; font-size: 13.5px; color: var(--muted); }
+  .ring { --p: 0; width: 58px; height: 58px; border-radius: 50%; display: grid; place-items: center; position: relative; flex: none;
+    background: conic-gradient(var(--c) calc(var(--p) * 1%), var(--line) 0); }
+  .ring::before { content: ""; position: absolute; inset: 6px; border-radius: 50%; background: var(--panel); }
+  .ring span { position: relative; font: 800 14px var(--display); }
+  .ring-cap { font-size: 11.5px; color: var(--muted); text-align: center; margin-top: 4px; }
+  .evidence { margin-top: 12px; }
+  .evidence summary { cursor: pointer; font: 700 13.5px var(--display); color: var(--accent); width: fit-content; padding: 4px 0; list-style: none; display: inline-flex; align-items: center; gap: 6px; }
+  .evidence summary::-webkit-details-marker { display: none; }
+  .evidence summary::before { content: ""; width: 7px; height: 7px; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: rotate(-45deg); transition: transform .15s; }
+  .evidence[open] summary::before { transform: rotate(45deg); }
+  blockquote { margin: 8px 0 0; padding: 12px 16px; border-left: 3px solid var(--c); background: var(--panel-2); border-radius: 0 12px 12px 0; font-size: 14.5px; line-height: 1.65; max-width: 68ch; }
+  blockquote + blockquote { margin-top: 8px; }
+  mark { background: var(--mark); color: inherit; border-radius: 3px; padding: 0 2px; }
+  .err { padding: 14px 16px; border-radius: 14px; background: var(--bad-bg); color: var(--bad); font-weight: 600; }
+
+  /* Bevestigingsvenster */
+  dialog { border: 1px solid var(--line); border-radius: 20px; padding: 26px; width: min(420px, calc(100vw - 32px)); background: var(--panel); color: var(--ink); box-shadow: 0 30px 80px -20px rgba(0,0,0,.5); }
+  dialog.wide { width: min(680px, calc(100vw - 32px)); }
+  .dlg-actions .btn { padding: 0 18px; }
+  dialog::backdrop { background: rgba(10,12,20,.55); backdrop-filter: blur(3px); }
+  dialog h3 { font: 800 20px/1.2 var(--display); letter-spacing: -0.02em; margin: 0 0 8px; }
+  dialog p { margin: 0 0 22px; color: var(--muted); }
+  .dlg-actions { display: flex; gap: 12px; justify-content: flex-end; flex-wrap: wrap; }
+
+  @media (max-width: 620px) {
+    main { padding: 22px 14px 48px; }
+    .source { padding: 16px; }
+    textarea.src { min-height: 104px; }
+    .verdict { grid-template-columns: 1fr; gap: 12px; }
+    .claim { grid-template-columns: 5px 1fr; padding-right: 16px; gap: 14px; }
+    .claim-meta { grid-column: 2; }
+    .report-top { padding: 18px 16px; }
+    .actions { position: static; }
+    .actions .btn { flex: 1 1 100%; }
+    .actions .spacer { display: none; }
+    .unit + .unit { margin-top: 32px; padding-top: 32px; }
+  }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <div class="top">
+      <div class="brand">
+        <div class="logo" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12.5l5 5L20 6.5"/></svg>
+        </div>
+        <h1>BronChecker</h1>
+      </div>
+      <div class="tools">
+        <button type="button" class="lang-toggle" id="lang" data-i18n-aria="lang_aria" aria-label="Taal wisselen: Nederlands of Engels">
+          <span class="l-en">EN</span><span class="l-nl">NL</span>
+        </button>
+        <button type="button" class="theme-toggle" id="theme" data-i18n-aria="theme_aria" aria-label="Wissel tussen lichte en donkere weergave">
+          <img class="ico moon" src="/icons/moon.png" alt="" draggable="false">
+          <img class="ico sun" src="/icons/sun.png" alt="" draggable="false">
+        </button>
+      </div>
+    </div>
+    <p class="lede" data-i18n="lede">Plak een bron en je eigen tekst. Je ziet of de link bestaat en welke beweringen de bron echt onderbouwt.</p>
+    <div class="engine"><i></i><span data-i18n="judge_label">Beoordelaar:</span><span id="judge-name" data-srv="{{ judge }}">{{ judge }}</span></div>
+    {% if note %}<div class="notice" role="note" data-srv="{{ note }}">{{ note }}</div>{% endif %}
+  </header>
+
+  <form id="form" novalidate>
+    <div id="items"></div>
+    <div id="status" role="status" aria-live="polite"></div>
+    <div class="actions">
+      <button type="submit" class="btn primary" id="go">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>
+        <span data-i18n="go">Controleer</span>
+      </button>
+      <button type="button" class="btn cancel" id="cancel" hidden>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>
+        <span data-i18n="cancel">Annuleer</span>
+      </button>
+      <button type="button" class="btn add" id="add">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+        <span data-i18n="add">Bron toevoegen</span>
+      </button>
+      <span class="spacer"></span>
+      <button type="button" class="btn quiet" id="clear">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/></svg>
+        <span data-i18n="clear">Alles wissen</span>
+      </button>
+    </div>
+  </form>
+</main>
+
+<template id="tpl">
+  <div class="unit">
+    <section class="source">
+      <div class="source-head">
+        <div class="head-left"><span class="source-title">Bron</span><span class="dirty" data-i18n="dirty" hidden>Aangepast sinds laatste controle</span></div>
+        <button type="button" class="icon-btn remove" data-i18n-aria="remove_aria" data-i18n-title="remove_title" aria-label="Deze bron verwijderen" title="Bron verwijderen">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>
+        </button>
+      </div>
+      <label data-i18n="lbl_url">Link naar de bron</label>
+      <input class="url" type="text" data-i18n-ph="ph_url" placeholder="https://voorbeeld.nl/artikel" autocomplete="off" spellcheck="false">
+      <label><span data-i18n="lbl_text">Jouw tekst</span> <small data-i18n="lbl_text_s">(wat jij uit deze bron hebt geschreven)</small></label>
+      <textarea class="text" data-i18n-ph="ph_text" placeholder="Plak hier de tekst die je op deze bron baseert…"></textarea>
+      <label><span data-i18n="lbl_src">Brontekst zelf plakken</span> <small data-i18n="lbl_src_s">(optioneel, bijvoorbeeld achter een betaalmuur)</small></label>
+      <textarea class="src" data-i18n-ph="ph_src" placeholder="Als dit veld is ingevuld, wordt de pagina niet uitgelezen en controleert de app direct tegen deze tekst."></textarea>
+    </section>
+    <div class="result" aria-live="polite"></div>
+  </div>
+</template>
+
+<dialog id="confirm" aria-labelledby="c-title" aria-describedby="c-text">
+  <form method="dialog">
+    <h3 id="c-title"></h3>
+    <p id="c-text"></p>
+    <div class="dlg-actions">
+      <button class="btn" value="cancel" data-i18n="dlg_cancel" autofocus>Annuleren</button>
+      <button class="btn" value="alt" id="c-alt" hidden></button>
+      <button class="btn danger" value="ok" id="c-ok"></button>
+    </div>
+  </form>
+</dialog>
+
+<script>
+const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+let abortCheck = null;
+const cancelBtn = document.getElementById('cancel');
+const items = $('#items'), statusEl = $('#status'), go = $('#go'), goLabel = $('span', go), dlg = $('#confirm');
+const MAX_SOURCES = 10;
+
+/* ---------- Taal (NL/EN) ---------- */
+const I18N = {
+  nl: {
+    lang_aria: 'Taal wisselen: Nederlands of Engels', theme_aria: 'Wissel tussen lichte en donkere weergave',
+    lede: 'Plak een bron en je eigen tekst. Je ziet of de link bestaat en welke beweringen de bron echt onderbouwt.',
+    judge_label: 'Beoordelaar:', go: 'Controleer', busy: 'Bezig met controleren…', cancel: 'Annuleer', add: 'Bron toevoegen', clear: 'Alles wissen',
+    dirty: 'Aangepast sinds laatste controle', remove_aria: 'Deze bron verwijderen', remove_title: 'Bron verwijderen',
+    lbl_url: 'Link naar de bron', ph_url: 'https://voorbeeld.nl/artikel',
+    lbl_text: 'Jouw tekst', lbl_text_s: '(wat jij uit deze bron hebt geschreven)', ph_text: 'Plak hier de tekst die je op deze bron baseert…',
+    lbl_src: 'Brontekst zelf plakken', lbl_src_s: '(optioneel, bijvoorbeeld achter een betaalmuur)',
+    ph_src: 'Als dit veld is ingevuld, wordt de pagina niet uitgelezen en controleert de app direct tegen deze tekst.',
+    dlg_cancel: 'Annuleren', source: 'Bron', source_n: 'Bron {n}', the_source: 'De bron', and: 'en',
+    msg_close_aria: 'Bericht sluiten', msg_closed: 'Bericht gesloten', undo: 'Ongedaan maken',
+    clear_last_t: 'Bron leegmaken?', clear_last_x: 'De link, de teksten en de uitkomst van deze bron worden gewist. Dit kun je niet ongedaan maken.', clear_last_ok: 'Leegmaken',
+    del_t: 'Bron verwijderen?', del_x: 'Deze bron met zijn link, teksten en uitkomst wordt verwijderd. Dit kun je niet ongedaan maken.', del_ok: 'Verwijderen',
+    all_t: 'Alles wissen?', all_x: 'Alle bronnen, teksten en uitkomsten worden gewist. Dit kun je niet ongedaan maken.',
+    max_sources: 'Je kunt maximaal {n} bronnen tegelijk controleren.',
+    l_supported: 'Ondersteund', l_partial: 'Deels ondersteund', l_unsupported: 'Niet onderbouwd door bron', l_contradicted: 'Tegengesproken',
+    l_ok: 'Bestaat', l_not_found: 'Bestaat niet (404)', l_soft_404: 'Bestaat niet (soft-404)', l_restricted: 'Toegang geweigerd',
+    l_server_error: 'Serverfout', l_dns_failed: 'Domein bestaat niet', l_ssl_error: 'SSL-fout', l_timeout: 'Time-out',
+    l_unreachable: 'Onbereikbaar', l_blocked: 'Geblokkeerd', l_invalid: 'Ongeldige URL', l_too_many_redirects: 'Te veel doorverwijzingen',
+    l_consistent: 'Klopt', l_partially_consistent: 'Klopt gedeeltelijk', l_not_supported: 'Niet ondersteund',
+    l_inconsistent: 'Tegenstrijdig met bron', l_not_checkable: 'Niet te controleren',
+    lg_supported: 'ondersteund', lg_partial: 'deels', lg_unsupported: 'niet onderbouwd', lg_contradicted: 'tegengesproken',
+    pct_supported: '{n} procent ondersteund', conf_aria: 'Zekerheid {n} procent', conf_cap: 'zekerheid', show_quote: 'Toon citaat uit de bron',
+    loading_t: 'Bron ophalen en vergelijken', loading_s: 'Op een CPU duurt dit meestal 10 tot 20 seconden.',
+    fill_both: 'Vul bij elke bron zowel de link als jouw tekst in.',
+    ch_many_t: 'Aangepaste bronnen', ch_one_t: 'Aangepaste bron', are: 'zijn', is: 'is',
+    ch_text: '{names} {verb} aangepast sinds de laatste controle. Wil je de wijzigingen behouden en opnieuw controleren, of terug naar de gecontroleerde versie?',
+    recheck: 'Opnieuw controleren', discard: 'Wijzigingen verwerpen',
+    reverted: 'De wijzigingen zijn teruggezet. Alle bronnen zijn al gecontroleerd.',
+    all_done: 'Alle bronnen zijn al gecontroleerd en niet gewijzigd. Pas een link of tekst aan om opnieuw te controleren.',
+    skipped_one: '1 bron was al gecontroleerd en is overgeslagen.', skipped_many: '{n} bronnen waren al gecontroleerd en zijn overgeslagen.',
+    invalid_input: 'Controleer je invoer: de tekst is te lang of een veld is ongeldig.', server_err: 'Serverfout ({n}).',
+    cancelled: 'Controle geannuleerd.', went_wrong: 'Er ging iets mis: {m}'
+  },
+  en: {
+    lang_aria: 'Switch language: Dutch or English', theme_aria: 'Switch between light and dark mode',
+    lede: 'Paste a source and your own text. You will see whether the link exists and which claims the source really supports.',
+    judge_label: 'Judge:', go: 'Check', busy: 'Checking…', cancel: 'Cancel', add: 'Add source', clear: 'Clear all',
+    dirty: 'Changed since last check', remove_aria: 'Remove this source', remove_title: 'Remove source',
+    lbl_url: 'Link to the source', ph_url: 'https://example.com/article',
+    lbl_text: 'Your text', lbl_text_s: '(what you wrote based on this source)', ph_text: 'Paste the text you based on this source here…',
+    lbl_src: 'Paste source text yourself', lbl_src_s: '(optional, for example behind a paywall)',
+    ph_src: 'If this field is filled in, the page is not fetched and the app checks directly against this text.',
+    dlg_cancel: 'Cancel', source: 'Source', source_n: 'Source {n}', the_source: 'The source', and: 'and',
+    msg_close_aria: 'Close message', msg_closed: 'Message closed', undo: 'Undo',
+    clear_last_t: 'Clear source?', clear_last_x: 'The link, texts and result of this source will be erased. This cannot be undone.', clear_last_ok: 'Clear',
+    del_t: 'Remove source?', del_x: 'This source with its link, texts and result will be removed. This cannot be undone.', del_ok: 'Remove',
+    all_t: 'Clear all?', all_x: 'All sources, texts and results will be erased. This cannot be undone.',
+    max_sources: 'You can check at most {n} sources at once.',
+    l_supported: 'Supported', l_partial: 'Partly supported', l_unsupported: 'Not substantiated by source', l_contradicted: 'Contradicted',
+    l_ok: 'Exists', l_not_found: 'Does not exist (404)', l_soft_404: 'Does not exist (soft 404)', l_restricted: 'Access denied',
+    l_server_error: 'Server error', l_dns_failed: 'Domain does not exist', l_ssl_error: 'SSL error', l_timeout: 'Timed out',
+    l_unreachable: 'Unreachable', l_blocked: 'Blocked', l_invalid: 'Invalid URL', l_too_many_redirects: 'Too many redirects',
+    l_consistent: 'Correct', l_partially_consistent: 'Partly correct', l_not_supported: 'Not supported',
+    l_inconsistent: 'Contradicts source', l_not_checkable: 'Cannot be checked',
+    lg_supported: 'supported', lg_partial: 'partly', lg_unsupported: 'not substantiated', lg_contradicted: 'contradicted',
+    pct_supported: '{n} percent supported', conf_aria: 'Confidence {n} percent', conf_cap: 'confidence', show_quote: 'Show quote from the source',
+    loading_t: 'Fetching and comparing source', loading_s: 'On a CPU this usually takes 10 to 20 seconds.',
+    fill_both: 'Fill in both the link and your text for every source.',
+    ch_many_t: 'Changed sources', ch_one_t: 'Changed source', are: 'have been', is: 'has been',
+    ch_text: '{names} {verb} changed since the last check. Do you want to keep the changes and check again, or go back to the checked version?',
+    recheck: 'Check again', discard: 'Discard changes',
+    reverted: 'The changes were reverted. All sources have already been checked.',
+    all_done: 'All sources have already been checked and are unchanged. Change a link or text to check again.',
+    skipped_one: '1 source was already checked and was skipped.', skipped_many: '{n} sources were already checked and were skipped.',
+    invalid_input: 'Check your input: the text is too long or a field is invalid.', server_err: 'Server error ({n}).',
+    cancelled: 'Check cancelled.', went_wrong: 'Something went wrong: {m}'
+  }
+};
+let LANG = document.documentElement.lang === 'nl' ? 'nl' : 'en';
+const t = (k, v) => {
+  let s = (I18N[LANG] && I18N[LANG][k]) ?? I18N.nl[k] ?? k;
+  if (v) for (const [a, b] of Object.entries(v)) s = s.split('{' + a + '}').join(String(b));
+  return s;
+};
+
+// Meldingen die de server in het Nederlands stuurt, in het Engels tonen
+const Q = "['’]?";
+const SRV_RULES = [
+  [/^Alleen http\(s\)-links worden ondersteund\.$/, 'Only http(s) links are supported.'],
+  [/^In de URL ontbreekt een domeinnaam\.$/, 'The URL is missing a domain name.'],
+  [/^De domeinnaam is ongeldig\.$/, 'The domain name is invalid.'],
+  [/^De domeinnaam lijkt onvolledig \(geen extensie zoals \.nl of \.com\)\.$/, 'The domain name looks incomplete (no extension such as .nl or .com).'],
+  [/^Links met inloggegevens in de URL worden niet ondersteund\.$/, 'Links with credentials in the URL are not supported.'],
+  [/^Verzoeken naar localhost zijn niet toegestaan\.$/, 'Requests to localhost are not allowed.'],
+  [/^Het adres wijst naar een intern of privé netwerk en wordt om veiligheidsredenen niet opgehaald\.$/, 'The address points to an internal or private network and is not fetched for security reasons.'],
+  [/^Ongeldige URL\.$/, 'Invalid URL.'],
+  [/^De bron stuurt door naar een ongeldige of niet-ondersteunde link\.$/, 'The source redirects to an invalid or unsupported link.'],
+  [/^Meer dan (\d+) doorverwijzingen achter elkaar\.$/, 'More than $1 redirects in a row.'],
+  [/^De server reageerde niet op tijd\.$/, 'The server did not respond in time.'],
+  [/^Verbinding via de proxy is mislukt \((.*)\)\.$/, 'Connection through the proxy failed ($1).'],
+  [/^De domeinnaam bestaat niet \(DNS-lookup mislukt\)\.$/, 'The domain name does not exist (DNS lookup failed).'],
+  [/^Het SSL-certificaat van de site is ongeldig of verlopen\.$/, 'The site’s SSL certificate is invalid or expired.'],
+  [/^Kon geen verbinding maken met de server\.$/, 'Could not connect to the server.'],
+  [/^Ophalen mislukt \((.*)\)\.$/, 'Fetching failed ($1).'],
+  [/^Pagina bestaat en is bereikbaar\.(?: \(via (\d+) doorverwijzing(?:en)?\))?$/, (m, n) => 'Page exists and is reachable.' + (n ? ' (via ' + n + ' redirect' + (n > 1 ? 's' : '') + ')' : '')],
+  [/^De pagina bestaat niet \(HTTP (\d+)\)\.$/, 'The page does not exist (HTTP $1).'],
+  [/^De server weigert toegang \(HTTP (\d+)\): login, paywall of bot-blokkade\. De pagina bestaat waarschijnlijk wel, maar de inhoud kon niet worden gelezen\.$/,
+    'The server denies access (HTTP $1): login, paywall or bot block. The page probably exists, but its content could not be read.'],
+  [/^Serverfout bij de bron \(HTTP (\d+)\)\.$/, 'Server error at the source (HTTP $1).'],
+  [/^Onverwachte reactie van de server \(HTTP (\d+)\)\.$/, 'Unexpected response from the server (HTTP $1).'],
+  [/^De pagina geeft status 200, maar toont '(.*)' en heeft weinig inhoud \(waarschijnlijk een 'niet gevonden'-pagina\)\.$/,
+    "The page returns status 200, but shows '$1' and has little content (probably a 'not found' page)."],
+  [/^De pagina gaf geen inhoud terug\.$/, 'The page returned no content.'],
+  [/^De PDF kon niet worden gelezen \((.*)\)\.$/, 'The PDF could not be read ($1).'],
+  [/^De PDF bevat bijna geen tekst \(mogelijk een scan\)\.$/, 'The PDF contains almost no text (possibly a scan).'],
+  [/^Bestandstype '(.*)' wordt niet ondersteund \(alleen webpagina's, PDF en tekst\)\.$/, "File type '$1' is not supported (web pages, PDF and text only)."],
+  [/^Er is weinig tekst gevonden\. De pagina laadt de inhoud mogelijk met JavaScript of zit achter een paywall; plak in dat geval de brontekst zelf in het optionele veld\.$/,
+    'Little text was found. The page may load its content with JavaScript or sit behind a paywall; in that case paste the source text yourself in the optional field.'],
+  [/^Geen beweringen gevonden om te controleren\.$/, 'No claims found to check.'],
+  [/^Alle beweringen worden door de bron ondersteund\.$/, 'All claims are supported by the source.'],
+  [/^Geen enkele bewering is terug te vinden in de bron\.$/, 'None of the claims can be found in the source.'],
+  [/^Jouw tekst is in '(.*)' maar de bron in '(.*)'\. De lite-modus kan alleen binnen één taal toetsen\. Download de AI-modellen \((.*)\) voor taaloverschrijdende controle\.$/,
+    "Your text is in '$1' but the source is in '$2'. Lite mode can only check within one language. Download the AI models ($3) to check across languages."],
+  [/^De link zelf is niet bereikbaar; de beoordeling gebruikt alleen de door jou geplakte brontekst\.$/, 'The link itself is not reachable; the assessment only uses the source text you pasted.'],
+  [/^De link wijst naar een pagina die niet \(meer\) bestaat\.$/, 'The link points to a page that does not (or no longer) exist.'],
+  [/^De link stuurt door naar de homepage: de oorspronkelijke pagina bestaat waarschijnlijk niet meer\.$/, 'The link redirects to the homepage: the original page probably no longer exists.'],
+  [/^De bron is erg groot; alleen het eerste deel is gecontroleerd\.$/, 'The source is very large; only the first part was checked.'],
+  [/^De link bestaat, maar er is te weinig leesbare tekst om je beweringen mee te vergelijken\.$/, 'The link exists, but there is too little readable text to compare your claims with.'],
+  [/^De bron bestaat niet\.$/, 'The source does not exist.'],
+  [/^De domeinnaam bestaat niet\.$/, 'The domain name does not exist.'],
+  [/^De bron bestaat waarschijnlijk, maar is niet leesbaar \(login\/paywall\/blokkade\)\. Plak de brontekst om toch te toetsen\.$/,
+    'The source probably exists, but is not readable (login/paywall/block). Paste the source text to check anyway.'],
+  [/^De bron kon niet worden gecontroleerd\.$/, 'The source could not be checked.'],
+  [/^De analyse is mislukt \((.*)\)\.$/, 'The analysis failed ($1).'],
+  [/^Geen vergelijkbare passage in de bron gevonden\.$/, 'No comparable passage found in the source.'],
+  [/^Te weinig inhoud om te toetsen\.$/, 'Too little content to check.'],
+  [/^Getal\(len\) (.*) komen niet voor in de best passende passage\.$/, 'Number(s) $1 do not appear in the best matching passage.'],
+  [/^Getal\(len\) (.*) niet teruggevonden in de bron\.$/, 'Number(s) $1 not found in the source.'],
+  [/^Getal\(len\) (.*) niet letterlijk teruggevonden in de bron\.$/, 'Number(s) $1 not found literally in the source.'],
+  [/^Jaartal (.*) staat niet in de passage\.$/, 'Year $1 does not appear in the passage.'],
+  [/^Namen niet teruggevonden: (.*)\.$/, 'Names not found: $1.'],
+  [/^Claim en bron verschillen in ontkenning \('niet'\/'geen'\/'not'\) in de best passende zin: mogelijk tegengesteld\.$/, "Claim and source differ in negation ('niet'/'geen'/'not') in the best matching sentence: possibly opposite."],
+  [/^Let op: lite-modus kan tegenspraak niet betrouwbaar vaststellen\.$/, 'Note: lite mode cannot reliably detect contradiction.'],
+  [/^Lite-modus: snelle heuristiek, minder betrouwbaar en alleen binnen één taal\.$/, 'Lite mode: quick heuristic, less reliable and only within one language.'],
+  [/^AI-modellen niet beschikbaar, daarom lite-modus \(heuristiek\)\. Draai (.*) en start opnieuw voor betere resultaten\.$/,
+    'AI models not available, so lite mode (heuristic). Run $1 and restart for better results.'],
+  [/^lite \(heuristiek\)$/, 'lite (heuristic)'],
+  [/^NLI \(mDeBERTa xnli, lokaal\)$/, 'NLI (mDeBERTa xnli, local)'],
+];
+function srv(msg) {
+  if (LANG === 'nl' || !msg) return msg;
+  for (const [re, out] of SRV_RULES) {
+    if (re.test(msg)) return msg.replace(re, out);
+  }
+  return msg;
+}
+
+const LABEL = {
+  ok: 'Bestaat', not_found: 'Bestaat niet (404)', soft_404: 'Bestaat niet (soft-404)', restricted: 'Toegang geweigerd',
+  server_error: 'Serverfout', dns_failed: 'Domein bestaat niet', ssl_error: 'SSL-fout', timeout: 'Time-out',
+  unreachable: 'Onbereikbaar', blocked: 'Geblokkeerd', invalid: 'Ongeldige URL', too_many_redirects: 'Te veel doorverwijzingen',
+  supported: 'Ondersteund', partial: 'Deels ondersteund', unsupported: 'Niet onderbouwd door bron', contradicted: 'Tegengesproken',
+  consistent: 'Klopt', partially_consistent: 'Klopt gedeeltelijk', not_supported: 'Niet ondersteund',
+  inconsistent: 'Tegenstrijdig met bron', not_checkable: 'Niet te controleren'
+};
+// groen = ondersteund, oranje = onduidelijk/deels, rood = tegengesproken
+const TONE = {
+  ok: 'ok', supported: 'ok', consistent: 'ok',
+  partial: 'mid', unsupported: 'mid', partially_consistent: 'mid', not_supported: 'mid', restricted: 'mid', timeout: 'mid',
+  unreachable: 'mid', server_error: 'mid', ssl_error: 'mid',
+  contradicted: 'bad', inconsistent: 'bad', not_found: 'bad', soft_404: 'bad', dns_failed: 'bad', blocked: 'bad', invalid: 'bad', too_many_redirects: 'bad',
+  not_checkable: 'off'
+};
+const STOP = new Set('de het een en van in op te dat die dit deze is was zijn voor met als bij aan om ook er niet naar uit door over maar of dan the and for with that this from are was were has have'.split(' '));
+
+function el(tag, cls, text) {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text !== undefined) e.textContent = text;
+  return e;
+}
+const lab = key => (LABEL[key] !== undefined ? t('l_' + key) : key);
+function pill(key) { return el('span', 'pill t-' + (TONE[key] || 'off'), lab(key)); }
+
+/* ---------- Thema ---------- */
+const root = document.documentElement;
+function setTheme(t) {
+  root.dataset.theme = t;
+  try { localStorage.setItem('bronchecker.theme', t); } catch { /* geen opslag: prima */ }
+  $('#theme').setAttribute('aria-pressed', String(t === 'dark'));
+}
+$('#theme').addEventListener('click', () => setTheme(root.dataset.theme === 'dark' ? 'light' : 'dark'));
+$('#theme').setAttribute('aria-pressed', String(root.dataset.theme === 'dark'));
+
+function applyLang() {
+  document.documentElement.lang = LANG;
+  $$('[data-i18n]').forEach(n => { n.textContent = t(n.dataset.i18n); });
+  $$('[data-i18n-ph]').forEach(n => { n.placeholder = t(n.dataset.i18nPh); });
+  $$('[data-i18n-aria]').forEach(n => { n.setAttribute('aria-label', t(n.dataset.i18nAria)); });
+  $$('[data-i18n-title]').forEach(n => { n.title = t(n.dataset.i18nTitle); });
+  $$('[data-srv]').forEach(n => { n.textContent = srv(n.dataset.srv); });
+  if (go.disabled) goLabel.textContent = t('busy');
+  if (typeof renumber === 'function') renumber();
+  $$('.unit', items).forEach(u => { if (!$('.loading', u)) showResult(u); });
+  if (lastInfo && statusEl.querySelector('.info')) showInfo(lastInfo.key, lastInfo.vars); else statusEl.replaceChildren();
+  const toast = document.querySelector('.toast'); if (toast) { clearTimeout(toastTimer); toast.remove(); }
+  document.title = 'BronChecker';
+}
+function setLang(l) {
+  LANG = l;
+  try { localStorage.setItem('bronchecker.lang', l); } catch { /* geen opslag: prima */ }
+  applyLang();
+}
+$('#lang').addEventListener('click', () => setLang(LANG === 'nl' ? 'en' : 'nl'));
+
+/* ---------- Opslag in de browser ---------- */
+const KEY = 'bronchecker.v2';
+function readState() {
+  try {
+    const v2 = JSON.parse(localStorage.getItem(KEY));
+    if (v2 && Array.isArray(v2.inputs)) return v2;
+    const v1 = JSON.parse(localStorage.getItem('bronchecker.v1')); // oudere versie: alleen de invoer
+    if (v1 && Array.isArray(v1.inputs)) return { inputs: v1.inputs.map(i => ({ ...i, report: null })) };
+  } catch { /* beschadigde opslag negeren */ }
+  return null;
+}
+function saveState() {
+  try {
+    const inputs = $$('.unit', items).map(u => ({
+      url: $('.url', u).value, text: $('.text', u).value, src: $('.src', u).value, report: u._report || null, checked: u._checked || null
+    }));
+    localStorage.setItem(KEY, JSON.stringify({ inputs }));
+  } catch { /* opslag niet beschikbaar: de app werkt gewoon door */ }
+}
+
+/* ---------- Bevestigingsvenster ---------- */
+function askDialog({ title, text, ok, okClass = 'danger', alt = null }) {
+  return new Promise(resolve => {
+    $('#c-title').textContent = title;
+    $('#c-text').textContent = text;
+    const okBtn = $('#c-ok'); okBtn.textContent = ok; okBtn.className = 'btn ' + okClass;
+    const altBtn = $('#c-alt'); altBtn.hidden = !alt; altBtn.textContent = alt || '';
+    dlg.classList.toggle('wide', !!alt);
+    dlg.returnValue = '';
+    dlg.addEventListener('close', () => resolve(dlg.returnValue), { once: true });
+    dlg.showModal();
+  });
+}
+const confirmDialog = async (title, text, okLabel) => (await askDialog({ title, text, ok: okLabel })) === 'ok';
+dlg.addEventListener('click', e => { if (e.target === dlg) dlg.close(); });
+
+/* ---------- Gecontroleerd of aangepast? ---------- */
+// Bij deze uitkomsten is opnieuw proberen zinvol, ook zonder wijziging (tijdelijke storing)
+const RETRY = new Set(['timeout', 'unreachable', 'server_error']);
+const snap = u => ({ url: $('.url', u).value.trim(), text: $('.text', u).value.trim(), src: $('.src', u).value.trim() });
+const sameSnap = (a, b) => !!a && !!b && a.url === b.url && a.text === b.text && a.src === b.src;
+const isChecked = u => !!u._report && !!u._checked && !RETRY.has(u._report.url.state);
+const isDirty = u => isChecked(u) && !sameSnap(snap(u), u._checked);
+function updateDirty(u) { $('.dirty', u).hidden = !isDirty(u); }
+function restoreChecked(u) {
+  $('.url', u).value = u._checked.url; $('.text', u).value = u._checked.text; $('.src', u).value = u._checked.src;
+  updateDirty(u);
+}
+let lastInfo = null; // {key, vars}: zodat de melding mee-vertaalt bij taalwissel
+function showInfo(key, vars) {
+  lastInfo = { key, vars };
+  const msg = t(key, vars);
+  const box = el('div', 'info dismissible');
+  box.append(el('span', 'msg', msg));
+  const x = el('button', 'x', '\u00d7');
+  x.type = 'button'; x.setAttribute('aria-label', t('msg_close_aria'));
+  x.addEventListener('click', () => { statusEl.replaceChildren(); lastInfo = null; showUndo(key, vars); });
+  box.append(x);
+  statusEl.replaceChildren(box);
+}
+let toastTimer = null;
+function showUndo(key, vars) {
+  document.querySelector('.toast')?.remove(); clearTimeout(toastTimer);
+  const toast = el('div', 'toast'); toast.setAttribute('role', 'status');
+  toast.append(el('span', '', t('msg_closed')));
+  const b = el('button', '', t('undo')); b.type = 'button';
+  const close = () => { clearTimeout(toastTimer); toast.remove(); };
+  toast.addEventListener('click', () => { close(); showInfo(key, vars); });
+  toast.append(b); document.body.append(toast);
+  toastTimer = setTimeout(close, 5000);
+}
+cancelBtn.addEventListener('click', () => abortCheck && abortCheck());
+function listNL(names) { return names.length < 2 ? names.join('') : names.slice(0, -1).join(', ') + ' ' + t('and') + ' ' + names[names.length - 1]; }
+
+/* ---------- Bronnen beheren ---------- */
+function highlight(passage, claim) {
+  const words = new Set((claim.toLowerCase().match(/[\p{L}\p{N}]{4,}/gu) || []).filter(w => !STOP.has(w)));
+  const frag = document.createDocumentFragment();
+  passage.split(/([\p{L}\p{N}]+)/u).forEach(part => {
+    if (words.has(part.toLowerCase())) { frag.append(el('mark', '', part)); } else { frag.append(part); }
+  });
+  return frag;
+}
+
+function showResult(unit) {
+  const slot = $('.result', unit);
+  slot.replaceChildren();
+  if (unit._report) slot.append(renderReport(unit._report));
+}
+
+function clearUnit(unit) {
+  $$('input, textarea', unit).forEach(f => { f.value = ''; });
+  unit._report = null;
+  unit._checked = null;
+  showResult(unit);
+  updateDirty(unit);
+}
+
+async function removeSource(unit) {
+  const isLast = items.children.length === 1;
+  const empty = !unit._report && $$('input, textarea', unit).every(f => !f.value.trim());
+  const ok = empty || await confirmDialog(
+    t(isLast ? 'clear_last_t' : 'del_t'), t(isLast ? 'clear_last_x' : 'del_x'), t(isLast ? 'clear_last_ok' : 'del_ok')
+  );
+  if (!ok) return;
+  if (isLast) { clearUnit(unit); } else { unit.remove(); renumber(); }
+  statusEl.replaceChildren();
+  saveState();
+}
+
+async function clearAll() {
+  const ok = await confirmDialog(t('all_t'), t('all_x'), t('clear'));
+  if (!ok) return;
+  $$('.unit', items).slice(1).forEach(u => u.remove());
+  clearUnit($('.unit', items));
+  statusEl.replaceChildren();
+  renumber();
+  saveState();
+}
+
+function addItem(values) {
+  const node = $('#tpl').content.cloneNode(true);
+  const unit = $('.unit', node);
+  if (values) {
+    $('.url', unit).value = values.url || '';
+    $('.text', unit).value = values.text || '';
+    $('.src', unit).value = values.src || '';
+    unit._report = values.report || null;
+    unit._checked = values.report ? (values.checked || null) : null; // geen bewijs van wat gecontroleerd is: opnieuw controleren
+  }
+  $('.remove', unit).addEventListener('click', () => removeSource(unit));
+  items.appendChild(unit);
+  showResult(unit);
+  updateDirty(unit);
+  renumber();
+  return unit;
+}
+function renumber() {
+  const list = $$('.unit', items);
+  list.forEach((u, i) => { $('.source-title', u).textContent = list.length > 1 ? t('source_n', { n: i + 1 }) : t('source'); });
+}
+
+$('#add').addEventListener('click', () => {
+  if (items.children.length >= MAX_SOURCES) { statusEl.replaceChildren(el('div', 'err', t('max_sources', { n: MAX_SOURCES }))); return; }
+  statusEl.replaceChildren();
+  const u = addItem();
+  saveState();
+  $('.url', u).focus();
+  u.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'center' });
+});
+$('#clear').addEventListener('click', clearAll);
+items.addEventListener('input', e => { const u = e.target.closest('.unit'); if (u) updateDirty(u); saveState(); });
+
+/* ---------- Uitkomst tekenen ---------- */
+function gauge(counts) {
+  const g = el('div', 'gauge'); g.setAttribute('aria-hidden', 'true');
+  [['supported', 'g-ok'], ['partial', 'g-mid'], ['unsupported', 'g-mid'], ['contradicted', 'g-bad']].forEach(([k, cls]) => {
+    if (counts[k]) { const s = el('i', cls); s.style.flex = String(counts[k]); g.append(s); }
+  });
+  return g;
+}
+function legend(counts) {
+  const l = el('div', 'legend');
+  ['supported', 'partial', 'unsupported', 'contradicted'].forEach(k => {
+    if (counts[k]) { const s = el('span'); s.append(el('b', '', counts[k]), ' ' + t('lg_' + k)); l.append(s); }
+  });
+  return l;
+}
+
+function renderReport(r) {
+  const card = el('article', 'report');
+  const top = el('div', 'report-top');
+  top.append(el('h2', '', r.title || r.url.input_url));
+  top.append(el('div', 'link', r.url.final_url || r.url.normalized_url || r.url.input_url));
+
+  const st = el('div', 'state');
+  st.append(pill(r.url.state), el('span', '', srv(r.url.note)));
+  top.append(st);
+
+  const hasClaims = r.claims.length > 0;
+  if (hasClaims && r.score !== null && r.score !== undefined) {
+    const v = el('div', 'verdict');
+    const sc = el('div', 'score', String(Math.round(r.score * 100))); sc.append(el('span', '', '%'));
+    sc.setAttribute('aria-label', t('pct_supported', { n: Math.round(r.score * 100) }));
+    const main = el('div', 'verdict-main');
+    main.append(el('strong', '', lab(r.overall)), gauge(r.counts), legend(r.counts));
+    v.append(sc, main);
+    top.append(v);
+  } else {
+    const v = el('div', 'verdict solo');
+    const main = el('div', 'verdict-main');
+    main.append(el('strong', '', lab(r.overall)));
+    v.append(main); top.append(v);
+  }
+  if (r.overall_note && !hasClaims) top.append(el('div', 'note', srv(r.overall_note)));
+  r.warnings.forEach(w => top.append(el('div', 'warn', srv(w))));
+  card.append(top);
+
+  if (hasClaims) {
+    const list = el('div', 'claims');
+    r.claims.forEach(c => {
+      const row = el('div', 'claim s-' + (TONE[c.verdict] || 'mid'));
+      const body = el('div');
+      body.append(pill(c.verdict), el('p', 'claim-text', c.claim));
+      c.notes.forEach(n => body.append(el('p', 'claim-note', srv(n))));
+      if (c.evidence.length) {
+        const d = el('details', 'evidence');
+        d.append(el('summary', '', t('show_quote')));
+        c.evidence.forEach(ev => { const q = el('blockquote'); q.append(highlight(ev.passage, c.claim)); d.append(q); });
+        body.append(d);
+      }
+      const meta = el('div', 'claim-meta');
+      const pct = Math.round(c.confidence * 100);
+      const wrap = el('div');
+      const ring = el('div', 'ring'); ring.style.setProperty('--p', pct);
+      ring.setAttribute('role', 'img'); ring.setAttribute('aria-label', t('conf_aria', { n: pct }));
+      ring.append(el('span', '', pct + '%'));
+      wrap.append(ring, el('div', 'ring-cap', t('conf_cap')));
+      meta.append(wrap);
+      row.append(body, meta);
+      list.append(row);
+    });
+    card.append(list);
+  }
+  return card;
+}
+
+/* ---------- Controleren ---------- */
+function showLoading(u) {
+  const busy = el('div', 'loading');
+  busy.setAttribute('role', 'status');
+  const head = el('div', 'loading-head');
+  const txt = el('div'); txt.append(el('p', '', t('loading_t')), el('small', '', t('loading_s')));
+  const timer = el('span', 'timer', '0 s');
+  head.append(txt, timer);
+  const skel = el('div', 'skel'); skel.setAttribute('aria-hidden', 'true');
+  for (let i = 0; i < 4; i++) skel.append(el('i'));
+  busy.append(head, el('div', 'bar'), skel);
+  $('.result', u).replaceChildren(busy);
+  const t0 = Date.now();
+  const tick = setInterval(() => {
+    if (!busy.isConnected) { clearInterval(tick); return; }  // klaar of vervangen: teller stopt vanzelf
+    timer.textContent = Math.floor((Date.now() - t0) / 1000) + ' s';
+  }, 250);
+}
+const smooth = () => matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth';
+
+$('#form').addEventListener('submit', async e => {
+  e.preventDefault();
+  const units = $$('.unit', items);
+  if (units.some(u => !snap(u).url || !snap(u).text)) {
+    statusEl.replaceChildren(el('div', 'err', t('fill_both')));
+    return;
+  }
+  statusEl.replaceChildren();
+  const label = u => units.length > 1 ? $('.source-title', u).textContent : t('the_source');
+
+  // Nieuwe of nog niet gelukte bronnen moeten altijd; aangepaste bronnen alleen als jij dat wilt
+  let toCheck = units.filter(u => !isChecked(u));
+  const changed = units.filter(isDirty);
+  if (changed.length) {
+    const many = changed.length > 1;
+    const choice = await askDialog({
+      title: t(many ? 'ch_many_t' : 'ch_one_t'),
+      text: t('ch_text', { names: listNL(changed.map(label)), verb: t(many ? 'are' : 'is') }),
+      ok: t('recheck'), okClass: 'primary', alt: t('discard')
+    });
+    if (choice === 'ok') { toCheck = units.filter(u => toCheck.includes(u) || changed.includes(u)); }
+    else if (choice === 'alt') { changed.forEach(restoreChecked); saveState(); }
+    else { return; }
+  }
+  const skipped = units.length - toCheck.length;
+  if (!toCheck.length) {
+    showInfo(changed.length ? 'reverted' : 'all_done');
+    return;
+  }
+
+  const snaps = toCheck.map(snap); // vastleggen wat er nu gecontroleerd wordt
+  const payload = snaps.map(v => ({ url: v.url, text: v.text, source_text: v.src || null }));
+  go.disabled = true; goLabel.textContent = t('busy');
+  const ctrl = new AbortController(); abortCheck = () => ctrl.abort(); cancelBtn.hidden = false;
+  toCheck.forEach(showLoading);
+  try {
+    const res = await fetch('/api/check', { signal: ctrl.signal, method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ items: payload }) });
+    if (!res.ok) throw new Error(res.status === 422 ? t('invalid_input') : t('server_err', { n: res.status }));
+    const data = await res.json();
+    toCheck.forEach((u, i) => { u._report = data.reports[i] || null; u._checked = u._report ? snaps[i] : null; showResult(u); updateDirty(u); });
+    saveState();
+    if (skipped) showInfo(skipped > 1 ? 'skipped_many' : 'skipped_one', { n: skipped });
+    $('.result', toCheck[0]).scrollIntoView({ behavior: smooth(), block: 'start' });
+  } catch (err) {
+    toCheck.forEach(showResult); // eerdere uitkomsten terugzetten
+    if (err.name === 'AbortError') showInfo('cancelled');
+    else statusEl.replaceChildren(el('div', 'err', t('went_wrong', { m: err.message })));
+  } finally {
+    cancelBtn.hidden = true; abortCheck = null;
+    go.disabled = false; goLabel.textContent = t('go');
+  }
+});
+
+/* ---------- Herstel invoer en uitkomsten na verversen ---------- */
+(function restore() {
+  const saved = readState();
+  const inputs = saved ? saved.inputs.slice(0, MAX_SOURCES) : [];
+  if (inputs.length) { inputs.forEach(v => addItem(v)); } else { addItem(); }
+  applyLang();
+})();
+</script>
+</body>
+</html>
